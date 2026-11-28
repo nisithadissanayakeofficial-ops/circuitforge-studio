@@ -10,6 +10,7 @@ import { CanvasView } from "./ui/canvasView.js";
 import { CodeEditor } from "./ui/codeEditor.js";
 import { ConsoleView } from "./ui/consoleView.js";
 import { RobotArena } from "./simulator/robotArena.js";
+import { Car3DLab } from "./simulator/car3d/car3dStudio.js";
 import { LearningCenter } from "./ui/learningCenter.js";
 import { LEARNING_CHAPTERS } from "./data/curriculum.js";
 import { FEATURED_PROJECTS } from "./data/projects.js";
@@ -22,6 +23,14 @@ class CircuitForgeStudio {
     this.runtime = new ArduinoRuntime(this.bus);
     this.consoleView = new ConsoleView(this.bus);
     this.arena = new RobotArena(this.bus);
+    this.car3d = new Car3DLab({
+      bus: this.bus,
+      onLoadCodeToEditor: (code) => {
+        this.editor.setValue(code);
+        this.setCompileBadge("Synced", "ok");
+      },
+      onToast: (msg) => this.toast(msg)
+    });
     this.stageMode = "split";
 
     this.canvasView = new CanvasView({
@@ -205,6 +214,10 @@ class CircuitForgeStudio {
     setupPopover("btn-more-menu", "header-more-popover");
     setupPopover("btn-toggle-painter", "arena-painter-popover");
     setupPopover("btn-toggle-conditions", "arena-conditions-popover");
+    setupPopover("btn-car3d-chassis", "car3d-chassis-popover");
+    setupPopover("btn-car3d-sensors", "car3d-sensors-popover");
+    setupPopover("btn-car3d-env", "car3d-env-popover");
+    setupPopover("btn-car3d-pid", "car3d-pid-popover");
     window.addEventListener("click", () => {
       document.querySelectorAll(".popover-menu").forEach((m) => m.classList.add("hidden"));
     });
@@ -281,6 +294,14 @@ class CircuitForgeStudio {
       this.learningCenter.open();
     });
 
+    document.getElementById("btn-car3d-quick")?.addEventListener("click", () => {
+      document.getElementById("header-more-popover")?.classList.add("hidden");
+      const proj3d = FEATURED_PROJECTS.find((p) => p.id === "uno-3d-pcb-racer") || FEATURED_PROJECTS[0];
+      this.loadProject(proj3d, false);
+      this.setStageMode("arena3d");
+      this.toast("Opened 3D Arduino Car & Chassis CAD Lab!");
+    });
+
     document.getElementById("btn-robot-quick")?.addEventListener("click", () => {
       document.getElementById("header-more-popover")?.classList.add("hidden");
       const pidProj = FEATURED_PROJECTS.find((p) => p.id === "uno-pid-line-follower") || FEATURED_PROJECTS[0];
@@ -355,13 +376,17 @@ class CircuitForgeStudio {
     });
     const circuitSub = document.getElementById("circuit-substage");
     const arenaSub = document.getElementById("arena-substage");
-    circuitSub?.classList.toggle("hidden", mode === "arena");
-    arenaSub?.classList.toggle("hidden", mode === "circuit");
+    const arena3dSub = document.getElementById("arena3d-substage");
+    circuitSub?.classList.toggle("hidden", mode === "arena" || mode === "arena3d");
+    arenaSub?.classList.toggle("hidden", mode === "circuit" || mode === "arena3d");
+    arena3dSub?.classList.toggle("hidden", mode !== "arena3d");
 
-    if (mode !== "arena") {
+    this.car3d.setActive(mode === "arena3d", this.runtime.running);
+
+    if (mode === "circuit" || mode === "split") {
       requestAnimationFrame(() => this.canvasView.fitToContent());
     }
-    if (mode !== "circuit") {
+    if (mode === "arena" || mode === "split") {
       this.arena.sampleAllSensors();
       this.arena.render();
     }
@@ -489,6 +514,7 @@ class CircuitForgeStudio {
     this.bus.setBoardType(boardType);
     this.updateBoardHeaderUI();
     this.canvasView.rebuildAll();
+    this.car3d.onBoardChanged(boardType);
     this.toast(`Switched workbench to ${BOARD_SPECS[boardType].name}`);
   }
 
@@ -909,6 +935,7 @@ class CircuitForgeStudio {
         `--- Booting ${this.bus.spec.name} (${this.bus.spec.mcu} @ ${this.bus.spec.clockLabel}) ---`
       );
       this.syncRunButtons();
+      this.car3d.onMcuRunStateChanged(true);
     } catch (err) {
       this.setCompileBadge("Compile Error", "err");
       this.consoleView.showDiagnostic(err.message, false);
@@ -924,6 +951,7 @@ class CircuitForgeStudio {
     this.editor.clearActiveLine();
     this.setCompileBadge("Stopped", "ok");
     this.syncRunButtons();
+    this.car3d.onMcuRunStateChanged(false);
   }
 
   resetSimulation() {
@@ -933,6 +961,9 @@ class CircuitForgeStudio {
     }
     this.consoleView.appendSystemLine("--- Hardware RESET Triggered ---");
     this.runtime.reset();
+    if (this.stageMode === "arena3d") {
+      this.car3d.resetRobot(false);
+    }
   }
 
   syncRunButtons() {
@@ -978,15 +1009,19 @@ class CircuitForgeStudio {
         if (timeEl) timeEl.textContent = this.formatMillis(this.runtime.simMillis);
       }
 
-      // Sub-step robot physics cleanly in <= 20ms increments for crisp cornering even on busy CPUs
-      let rem = dt * this.runtime.speedMultiplier;
-      while (rem > 0) {
-        const sub = Math.min(20, rem);
-        this.arena.stepPhysics(sub, this.runtime.running);
-        rem -= sub;
-      }
-      if (this.stageMode !== "circuit") {
-        this.arena.render();
+      if (this.stageMode === "arena3d") {
+        this.car3d.stepAndRender(dt, this.runtime.running, this.runtime.speedMultiplier);
+      } else {
+        // Sub-step 2D robot physics cleanly in <= 20ms increments for crisp cornering even on busy CPUs
+        let rem = dt * this.runtime.speedMultiplier;
+        while (rem > 0) {
+          const sub = Math.min(20, rem);
+          this.arena.stepPhysics(sub, this.runtime.running);
+          rem -= sub;
+        }
+        if (this.stageMode !== "circuit") {
+          this.arena.render();
+        }
       }
 
       this.canvasView.syncLiveHardwareVisuals(this.runtime.running);

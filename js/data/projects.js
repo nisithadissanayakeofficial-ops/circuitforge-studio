@@ -4,6 +4,109 @@
 
 export const FEATURED_PROJECTS = [
   {
+    id: "uno-3d-pcb-racer",
+    title: "3D Arduino UNO PCB Racer (Chassis & Sensor CAD)",
+    board: "uno",
+    category: "robotics",
+    defaultArenaTrack: "oval_scurve",
+    autoArenaView: "arena3d",
+    parts: ["3D PCB Chassis", "8-Ch Curved IR", "N20 + Silicone Slicks", "L298N / TB6612", "2S LiPo"],
+    description: "Design your own 3D cobalt-blue Arduino UNO line follower chassis, drag up to 16 IR sensors in mm, and drive it live with real 500 Hz rigid-body physics or your C++ sketch!",
+    mcuPos: { x: 40, y: 90 },
+    components: [
+      { id: "ir_bar", type: "ir_array", x: 355, y: 30, state: { readings: [0.05, 0.05, 0.92, 0.05, 0.05], threshold: 0.48, activeHighOnBlack: true } },
+      { id: "drv_1", type: "l298n", x: 365, y: 165, state: { outA: 0, outB: 0 } },
+      { id: "mot_left", type: "dc_motor", x: 585, y: 105, state: { role: "left", power: 0, rpm: 0, wheelAngle: 0, encoderTicks: 0 } },
+      { id: "mot_right", type: "dc_motor", x: 585, y: 230, state: { role: "right", power: 0, rpm: 0, wheelAngle: 0, encoderTicks: 0 } },
+      { id: "bat_1", type: "battery_pack", x: 185, y: 335, state: { voltage: 8.0 } }
+    ],
+    wires: [
+      { id: "r3d_1", from: "ir_bar:VCC", to: "mcu:5V", color: "#e11d48" },
+      { id: "r3d_2", from: "ir_bar:GND", to: "mcu:GND_2", color: "#475569" },
+      { id: "r3d_3", from: "ir_bar:S1", to: "mcu:A0", color: "#d97706" },
+      { id: "r3d_4", from: "ir_bar:S2", to: "mcu:A1", color: "#16a34a" },
+      { id: "r3d_5", from: "ir_bar:S3", to: "mcu:A2", color: "#0284c7" },
+      { id: "r3d_6", from: "ir_bar:S4", to: "mcu:A3", color: "#7c3aed" },
+      { id: "r3d_7", from: "ir_bar:S5", to: "mcu:A4", color: "#e11d48" },
+      { id: "r3d_8", from: "drv_1:ENA", to: "mcu:D5", color: "#0284c7" },
+      { id: "r3d_9", from: "drv_1:IN1", to: "mcu:D7", color: "#16a34a" },
+      { id: "r3d_10", from: "drv_1:IN2", to: "mcu:D8", color: "#d97706" },
+      { id: "r3d_11", from: "drv_1:IN3", to: "mcu:D12", color: "#7c3aed" },
+      { id: "r3d_12", from: "drv_1:IN4", to: "mcu:D4", color: "#0284c7" },
+      { id: "r3d_13", from: "drv_1:ENB", to: "mcu:D6", color: "#0284c7" },
+      { id: "r3d_14", from: "bat_1:POS", to: "drv_1:VMS", color: "#e11d48" },
+      { id: "r3d_15", from: "bat_1:NEG", to: "drv_1:GND", color: "#475569" },
+      { id: "r3d_16", from: "drv_1:GND", to: "mcu:GND_1", color: "#475569" },
+      { id: "r3d_17", from: "drv_1:OUT1", to: "mot_left:M_POS", color: "#e11d48" },
+      { id: "r3d_18", from: "drv_1:OUT2", to: "mot_left:M_NEG", color: "#475569" },
+      { id: "r3d_19", from: "drv_1:OUT3", to: "mot_right:M_POS", color: "#e11d48" },
+      { id: "r3d_20", from: "drv_1:OUT4", to: "mot_right:M_NEG", color: "#475569" }
+    ],
+    code: `// 3D Arduino UNO PCB Racer — Real-Time C++ PID Firmware
+// Press ▶ Run in the top bar to drive the 3D car live from this sketch!
+const int ENA = 5, IN1 = 7, IN2 = 8;
+const int ENB = 6, IN3 = 12, IN4 = 4;
+
+float Kp = 74.0;
+float Ki = 0.25;
+float Kd = 72.0;
+int baseSpeed = 138;
+
+float lastError = 0.0;
+float integral = 0.0;
+
+void driveMotors(int leftSpd, int rightSpd) {
+  digitalWrite(IN1, leftSpd >= 0 ? HIGH : LOW);
+  digitalWrite(IN2, leftSpd >= 0 ? LOW : HIGH);
+  analogWrite(ENA, constrain(abs(leftSpd), 0, 255));
+
+  digitalWrite(IN3, rightSpd >= 0 ? HIGH : LOW);
+  digitalWrite(IN4, rightSpd >= 0 ? LOW : HIGH);
+  analogWrite(ENB, constrain(abs(rightSpd), 0, 255));
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(ENA, OUTPUT); pinMode(IN1, OUTPUT); pinMode(IN2, OUTPUT);
+  pinMode(ENB, OUTPUT); pinMode(IN3, OUTPUT); pinMode(IN4, OUTPUT);
+  Serial.println("3D Arduino UNO PCB Racer Online!");
+}
+
+void loop() {
+  // Sample 3D car IR array (height Z, glare & ambient lux simulated in real time!)
+  float s1 = analogRead(A0);
+  float s2 = analogRead(A1);
+  float s3 = analogRead(A2);
+  float s4 = analogRead(A3);
+  float s5 = analogRead(A4);
+
+  float total = s1 + s2 + s3 + s4 + s5;
+  float error = lastError;
+
+  if (total > 220.0) {
+    error = (-2.0 * s1 - 1.0 * s2 + 1.0 * s4 + 2.0 * s5) / total;
+    integral = constrain(integral + error, -40.0, 40.0);
+  } else {
+    error = (lastError >= 0) ? 1.75 : -1.75;
+  }
+
+  float derivative = error - lastError;
+  float turn = Kp * error + Ki * integral + Kd * derivative;
+  lastError = error;
+
+  int dynamicBase = baseSpeed - (int)(abs(error) * 42.0);
+  int leftPWM = constrain(dynamicBase + (int)turn, -140, 235);
+  int rightPWM = constrain(dynamicBase - (int)turn, -140, 235);
+  driveMotors(leftPWM, rightPWM);
+
+  Serial.print("Err:"); Serial.print(error * 100.0);
+  Serial.print(",L:"); Serial.print(leftPWM);
+  Serial.print(",R:"); Serial.println(rightPWM);
+  delay(8);
+}
+`
+  },
+  {
     id: "uno-auto-calibration-pid",
     title: "Auto-Calibrating + OLS Regression PID Robot",
     board: "uno",

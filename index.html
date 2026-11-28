@@ -4,17 +4,26 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CircuitForge — Virtual Arduino, ESP32 &amp; Robotics Studio</title>
-  <meta name="description" content="Interactive browser-based Arduino Uno &amp; ESP32 robotics simulator with real-world 2D physics arena, C++ interpreter, Auto-Calibration, OLS Linear Regression, and Ziegler-Nichols PID/Kc labs." />
+  <meta name="description" content="Interactive browser-based Arduino Uno &amp; ESP32 robotics simulator with 3D Car &amp; Chassis CAD Lab, 2D physics arena, C++ interpreter, Auto-Calibration, OLS Linear Regression, and Ziegler-Nichols PID/Kc labs." />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="CircuitForge — Virtual Arduino, ESP32 &amp; Real-World Robotics Studio" />
-  <meta property="og:description" content="Wire Arduino Uno &amp; ESP32 circuits, run real C++ firmware, and stress-test autonomous PID line followers under tire slip, sunlight glare, floor slopes, and battery sag." />
+  <meta property="og:title" content="CircuitForge — Virtual Arduino, ESP32 &amp; 3D Robotics Studio" />
+  <meta property="og:description" content="Wire Arduino Uno &amp; ESP32 circuits, design 3D PCB line follower chassis &amp; custom sensor arrays, run real C++ firmware, and stress-test autonomous PID robots under tire slip, sunlight glare, floor slopes, and battery sag." />
   <meta property="og:url" content="https://circuitforge-studio.netlify.app" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Crect x='6' y='6' width='20' height='20' rx='5' fill='none' stroke='%23ffffff' stroke-width='2.2'/%3E%3Ccircle cx='12.5' cy='12.5' r='2.3' fill='%2399f6e4'/%3E%3Ccircle cx='19.5' cy='19.5' r='2.3' fill='%23ffffff'/%3E%3Cpath d='M12.5 14.8V17.5a2 2 0 0 0 2 2h2.7' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./styles/main.css" />
   <link rel="stylesheet" href="./styles/canvas.css" />
+  <link rel="stylesheet" href="./styles/car3d.css" />
   <link rel="stylesheet" href="./styles/editor.css" />
   <link rel="stylesheet" href="./styles/learn.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
 </head>
 <body>
   <div id="app" class="studio-shell">
@@ -88,8 +97,11 @@
           </button>
           <div id="header-more-popover" class="popover-menu hidden">
             <div class="popover-section-label">Quick Launch</div>
+            <button id="btn-car3d-quick" class="popover-item">
+              🏎️ Open 3D Car &amp; Chassis Lab
+            </button>
             <button id="btn-robot-quick" class="popover-item">
-              🤖 Open PID Line Follower Lab
+              🤖 Open 2D PID Line Follower Lab
             </button>
             <div class="popover-divider"></div>
             <div class="popover-section-label">Simulation Settings</div>
@@ -153,8 +165,9 @@
         <div class="stage-mode-bar">
           <div class="stage-mode-pills" role="tablist">
             <button class="stage-mode-btn" data-stage-mode="circuit">Circuit</button>
-            <button class="stage-mode-btn active" data-stage-mode="arena">Robot Arena</button>
-            <button class="stage-mode-btn" data-stage-mode="split">Split View</button>
+            <button class="stage-mode-btn active" data-stage-mode="arena">2D Arena</button>
+            <button class="stage-mode-btn" data-stage-mode="arena3d">3D Car</button>
+            <button class="stage-mode-btn" data-stage-mode="split">Split</button>
           </div>
           <div class="stage-meta-right">
             <span class="active-project-pill" id="active-project-name" title="Currently Loaded Lab">Auto-Calibrating + OLS PID</span>
@@ -284,6 +297,173 @@
             </div>
 
             <div id="arena-hud" class="arena-hud"></div>
+          </div>
+
+          <!-- 3D Real-World Arduino Line Follower Car & Chassis CAD Lab Sub-Stage -->
+          <div class="arena3d-substage hidden" id="arena3d-substage">
+            <div class="car3d-toolbar">
+              <div class="car3d-toolbar-group">
+                <div class="car3d-src-toggle" title="Choose whether 3D Car runs Built-In 500 Hz Multi-Sensor PID or live CircuitForge C++ MCU Sketch">
+                  <button class="car3d-src-btn active" data-car3d-src="builtin">Built-In PID</button>
+                  <button class="car3d-src-btn" data-car3d-src="mcu">MCU C++</button>
+                </div>
+                <button id="btn-car3d-play" class="btn-chip active" title="Play / Pause Built-In 3D Simulation">⏸ Pause</button>
+                <select id="car3d-track-select" class="select-compact" title="Choose 3D Competition Circuit"></select>
+                <button id="btn-car3d-reset" class="btn-chip" title="Reset 3D Car to Start Line">↺</button>
+                <button id="btn-car3d-nudge" class="btn-chip" title="Inject Sideways Physical Disturbance">⚡</button>
+                <button id="btn-car3d-place" class="btn-chip" title="Click anywhere on 3D track to place car (or Shift+Click)">📍</button>
+              </div>
+
+              <div class="car3d-toolbar-group">
+                <button id="btn-car3d-chassis" class="btn-chip" title="Design 3D Chassis, Motors, Driver, Battery &amp; CoM">🔧 Chassis ▾</button>
+                <button id="btn-car3d-sensors" class="btn-chip" title="Drag &amp; Position Individual IR Sensors in Millimeters">📡 Sensors ▾</button>
+                <button id="btn-car3d-env" class="btn-chip" title="Real-Life Glare, Dust, Floor Bumps, Slope, Motor Mismatch &amp; Battery Sag">🌤️ Env ▾</button>
+                <button id="btn-car3d-pid" class="btn-chip" title="Tune PID &amp; Push C++ Sketch Directly to CircuitForge Editor">🎛️ PID &amp; .ino ▾</button>
+              </div>
+            </div>
+
+            <div class="car3d-viewport-wrap">
+              <div id="car3d-viewport"></div>
+
+              <!-- Drawer 1: 3D Chassis CAD (anchored neatly inside 3D viewport!) -->
+              <div id="car3d-chassis-popover" class="popover-menu car3d-popover hidden">
+                <div class="c3d-drawer-head">
+                  <span class="popover-section-label" style="padding:0">3D Chassis CAD</span>
+                  <button class="c3d-drawer-close" data-close-c3d-drawer aria-label="Close">✕</button>
+                </div>
+                <select id="car3d-preset-select" class="select-compact" style="width:100%"></select>
+                <div id="car3d-mass-summary" class="c3d-mass-bar"></div>
+                <div class="popover-divider"></div>
+                <div class="popover-section-label">Hardware &amp; PCB</div>
+                <div class="c3d-form-row"><span>Motors</span><select id="car3d-sel-motor" class="select-compact"></select></div>
+                <div class="c3d-form-row"><span>Driver</span><select id="car3d-sel-driver" class="select-compact"></select></div>
+                <div class="c3d-form-row"><span>Battery</span><select id="car3d-sel-battery" class="select-compact"></select></div>
+                <div class="c3d-form-row"><span>Tires</span><select id="car3d-sel-tire" class="select-compact"></select></div>
+                <div class="c3d-form-row"><span>PCB Finish</span><div id="car3d-pcb-swatches" class="c3d-swatch-row"></div></div>
+                <div class="popover-divider"></div>
+                <div class="popover-section-label">Chassis Geometry &amp; CoM</div>
+                <div id="car3d-chassis-sliders" class="conditions-sliders-stack"></div>
+              </div>
+
+              <!-- Drawer 2: Interactive Millimeter Sensor Positioner -->
+              <div id="car3d-sensors-popover" class="popover-menu car3d-popover car3d-popover-wide hidden">
+                <div class="c3d-drawer-head">
+                  <span class="popover-section-label" style="padding:0">Sensor Positioner (mm)</span>
+                  <div style="display:flex;align-items:center;gap:8px">
+                    <label class="checkbox-inline" style="font-size:11px"><input type="checkbox" id="car3d-chk-sym" checked /> Mirror L/R</label>
+                    <button class="c3d-drawer-close" data-close-c3d-drawer aria-label="Close">✕</button>
+                  </div>
+                </div>
+                <div class="c3d-pad-wrap">
+                  <canvas id="car3d-sensor-pad" width="298" height="205"></canvas>
+                  <div id="car3d-pad-caption" class="c3d-pad-caption">Drag any sensor node (S0–S7) in mm</div>
+                </div>
+                <div class="c3d-btn-row">
+                  <button id="btn-car3d-add-sensor" class="btn-chip">+ Add Sensor</button>
+                  <button id="btn-car3d-rem-sensor" class="btn-chip">− Remove</button>
+                </div>
+                <div id="car3d-sel-sensor-box" class="c3d-sel-sensor-box hidden">
+                  <strong id="car3d-sel-sensor-label">S0</strong>
+                  <label class="cond-item">
+                    <div class="cond-label-row"><span>Individual Height Z</span></div>
+                    <input type="range" id="car3d-sel-sensor-z" min="1.5" max="18" step="0.5" value="3.5" />
+                  </label>
+                </div>
+                <div class="popover-section-label" style="padding-bottom:0">Formation</div>
+                <div class="c3d-form-grid">
+                  <button class="btn-chip active" data-car3d-form="arc">Curved Arc</button>
+                  <button class="btn-chip" data-car3d-form="straight">Straight</button>
+                  <button class="btn-chip" data-car3d-form="v_shape">V-Chevron</button>
+                  <button class="btn-chip" data-car3d-form="reverse_arc">Concave</button>
+                  <button class="btn-chip" data-car3d-form="dual_row">Dual-Row</button>
+                  <button class="btn-chip" data-car3d-form="wing">Wing</button>
+                </div>
+                <div id="car3d-sensor-sliders" class="conditions-sliders-stack"></div>
+                <div class="c3d-optics-box">
+                  <div class="cond-label-row"><span>IR Contrast Quality</span><strong id="car3d-optics-pct">Optimal</strong></div>
+                  <div class="c3d-optics-track"><div id="car3d-optics-bar" class="c3d-optics-fill" style="width:95%"></div></div>
+                </div>
+              </div>
+
+              <!-- Drawer 3: Real-Life Conditions -->
+              <div id="car3d-env-popover" class="popover-menu car3d-popover hidden">
+                <div class="c3d-drawer-head">
+                  <span class="popover-section-label" style="padding:0">Real-Life Conditions</span>
+                  <button class="c3d-drawer-close" data-close-c3d-drawer aria-label="Close">✕</button>
+                </div>
+                <div class="c3d-form-grid c3d-form-grid-2">
+                  <button class="btn-chip" data-car3d-env="lab">Clean Lab</button>
+                  <button class="btn-chip" data-car3d-env="glare">Lamp Glare</button>
+                  <button class="btn-chip" data-car3d-env="dusty">Dusty Floor</button>
+                  <button class="btn-chip" data-car3d-env="rough">Low Bat+Bumps</button>
+                </div>
+                <label class="c3d-check-row"><span>Inverted Track (White on Black)</span><input type="checkbox" id="car3d-chk-invert" /></label>
+                <label class="c3d-check-row"><span>Battery Voltage Sag</span><input type="checkbox" id="car3d-chk-sag" checked /></label>
+                <div class="popover-divider"></div>
+                <div id="car3d-env-sliders" class="conditions-sliders-stack"></div>
+              </div>
+
+              <!-- Drawer 4: PID Tuning & CircuitForge C++ Bridge -->
+              <div id="car3d-pid-popover" class="popover-menu car3d-popover hidden">
+                <div class="c3d-drawer-head">
+                  <span class="popover-section-label" style="padding:0">PID &amp; Arduino Sketch</span>
+                  <button class="c3d-drawer-close" data-close-c3d-drawer aria-label="Close">✕</button>
+                </div>
+                <div class="c3d-btn-row">
+                  <button class="btn-chip active" data-car3d-pidmode="pid">PID Pro</button>
+                  <button class="btn-chip" data-car3d-pidmode="bangbang">Bang-Bang</button>
+                </div>
+                <div class="c3d-btn-row">
+                  <button class="btn-chip" data-car3d-pidpreset="smooth">Smooth</button>
+                  <button class="btn-chip" data-car3d-pidpreset="balanced">Balanced</button>
+                  <button class="btn-chip" data-car3d-pidpreset="race">Race</button>
+                </div>
+                <button id="btn-car3d-calibrate" class="btn-chip active" style="width:100%">Calibrate QTR IR Bounds</button>
+                <div id="car3d-pid-sliders" class="conditions-sliders-stack"></div>
+                <div class="popover-divider"></div>
+                <div class="popover-section-label">CircuitForge C++ Bridge</div>
+                <button id="btn-car3d-push-editor" class="btn btn-run" style="width:100%;justify-content:center;padding:6px 10px">⚡ Load Tuned .ino to Editor</button>
+                <button id="btn-car3d-download-ino" class="btn btn-subtle" style="width:100%;justify-content:center;padding:5px 10px">⬇ Download Full N-Ch .ino</button>
+              </div>
+
+              <div class="c3d-hud-top">
+                <div class="c3d-hud-chip"><span class="c3d-hud-k">SPEED</span><span class="c3d-hud-v" id="c3d-hud-speed">0.00 <small>m/s</small></span></div>
+                <div class="c3d-hud-chip"><span class="c3d-hud-k">LAP</span><span class="c3d-hud-v" id="c3d-hud-lap">0.00 <small>s</small></span></div>
+                <div class="c3d-hud-chip"><span class="c3d-hud-k">BEST</span><span class="c3d-hud-v" id="c3d-hud-best">--</span></div>
+                <div class="c3d-hud-chip"><span class="c3d-hud-k">LINE ERR</span><span class="c3d-hud-v" id="c3d-hud-err">0.0 <small>mm</small></span></div>
+                <div class="c3d-hud-chip"><span class="c3d-hud-k">BATTERY</span><span class="c3d-hud-v" id="c3d-hud-batt">8.1V · 0.4A</span></div>
+                <div class="c3d-hud-badge status-ok" id="c3d-hud-status">LOCKED</div>
+              </div>
+
+              <div id="car3d-mcu-hint" class="c3d-mcu-hint hidden">
+                Press <strong>▶ Run</strong> to drive 3D car from C++
+              </div>
+
+              <div class="c3d-ir-strip" title="Live 3D IR Reflectance Array">
+                <div class="c3d-ir-head"><span>IR ARRAY</span><span id="car3d-ir-pos">0.0 mm</span></div>
+                <div class="c3d-ir-bars" id="car3d-ir-bars"></div>
+              </div>
+
+              <div class="c3d-hud-bottom">
+                <div class="c3d-pill-row">
+                  <button class="c3d-pill active" data-car3d-cam="orbit">Orbit</button>
+                  <button class="c3d-pill" data-car3d-cam="chase">Chase</button>
+                  <button class="c3d-pill" data-car3d-cam="macro">Macro</button>
+                  <button class="c3d-pill" data-car3d-cam="overhead">Top</button>
+                  <button class="c3d-pill" data-car3d-cam="fpv">FPV</button>
+                </div>
+                <div class="c3d-pill-row">
+                  <button class="c3d-pill active" data-car3d-overlay="irCones">IR Beams</button>
+                  <button class="c3d-pill" data-car3d-overlay="comMarker">CoM</button>
+                  <button class="c3d-pill" data-car3d-overlay="forceVectors">Forces</button>
+                  <button class="c3d-pill active" data-car3d-overlay="trail">Trail</button>
+                  <button class="c3d-pill active" id="btn-car3d-follow">Follow</button>
+                  <button class="c3d-pill" id="btn-car3d-focus">Focus</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="car3d-hud-footer" class="arena-hud"></div>
           </div>
         </div>
 
