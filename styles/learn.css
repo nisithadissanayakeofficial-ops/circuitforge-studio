@@ -305,9 +305,30 @@
 }
 
 .learn-table td {
-  padding: 9px 12px;
+  padding: 10px 12px;
   border-bottom: 1px solid var(--border-subtle);
   color: var(--text-secondary);
+}
+
+.learn-table td:nth-child(2),
+.learn-table td:nth-child(3),
+.learn-table td:nth-child(4) {
+  white-space: nowrap;
+}
+
+@media (max-width: 820px) {
+  .lc-body {
+    flex-direction: column;
+  }
+  .lc-sidebar {
+    width: 100%;
+    max-height: 185px;
+    border-right: none;
+    border-bottom: 1px solid var(--border-subtle);
+  }
+  .lc-article {
+    padding: 18px;
+  }
 }
 
 /* Interactive Sandbox Card */

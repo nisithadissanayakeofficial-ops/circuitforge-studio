@@ -142,10 +142,23 @@ function escapeHtml(str) {
   return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
+function canvasPalette() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  return {
+    bg: dark ? "#181d27" : "#f8fafc",
+    grid: dark ? "rgba(148,163,184,0.14)" : "#e2e8f0",
+    border: dark ? "#334155" : "#cbd5e1",
+    text: dark ? "#e2e8f0" : "#1e293b",
+    muted: dark ? "#94a3b8" : "#64748b",
+    barBg: dark ? "#252c3a" : "#e2e8f0"
+  };
+}
+
 export class LearningCenter {
-  constructor({ onLoadCodeToEditor, onLaunchPracticeProject, onClose }) {
+  constructor({ onLoadCodeToEditor, onLaunchPracticeProject, onApplyParamsToSketch, onClose }) {
     this.onLoadCodeToEditor = onLoadCodeToEditor;
     this.onLaunchPracticeProject = onLaunchPracticeProject;
+    this.onApplyParamsToSketch = onApplyParamsToSketch;
     this.onClose = onClose;
 
     this.overlay = document.getElementById("learning-centre-modal");
@@ -457,7 +470,8 @@ export class LearningCenter {
 
       const ctx = cvs.getContext("2d");
       const W = cvs.width, H = cvs.height;
-      ctx.fillStyle = "#f8fafc";
+      const pal = canvasPalette();
+      ctx.fillStyle = pal.bg;
       ctx.fillRect(0, 0, W, H);
 
       // Draw 4 periods of PWM square wave + dashed V_eff line
@@ -596,12 +610,13 @@ export class LearningCenter {
 
       const ctx = cvs.getContext("2d");
       const W = cvs.width, H = cvs.height;
-      ctx.fillStyle = "#f8fafc";
+      const pal = canvasPalette();
+      ctx.fillStyle = pal.bg;
       ctx.fillRect(0, 0, W, H);
 
       // Left Half: Raw Uncalibrated Bars (with recorded min..max brackets)
       // Right Half: Normalized 0..1000 Calibrated Bars
-      ctx.fillStyle = "#334155";
+      ctx.fillStyle = pal.text;
       ctx.font = "600 12px sans-serif";
       ctx.fillText("Raw ADC Readings (Uneven Gains & Offsets!)", 36, 22);
       ctx.fillText("Normalized Calibrated Output (0–1000 Uniform Scale)", 385, 22);
@@ -613,7 +628,7 @@ export class LearningCenter {
         // Left: Raw ADC (0..1023)
         const lx = 48 + i * 56;
         const rh = (raw[i] / 1023) * maxBarH;
-        ctx.fillStyle = "#e2e8f0";
+        ctx.fillStyle = pal.barBg;
         ctx.fillRect(lx, barBaseY - maxBarH, 34, maxBarH);
 
         // Show min..max envelope if calibrated
@@ -627,7 +642,7 @@ export class LearningCenter {
 
         ctx.fillStyle = "#f97316";
         ctx.fillRect(lx, barBaseY - rh, 34, rh);
-        ctx.fillStyle = "#1e293b";
+        ctx.fillStyle = pal.text;
         ctx.font = "11px monospace";
         ctx.fillText(String(raw[i]), lx + 4, barBaseY - rh - 5);
         ctx.fillText(`S${i + 1}`, lx + 9, barBaseY + 16);
@@ -635,11 +650,11 @@ export class LearningCenter {
         // Right: Calibrated (0..1000)
         const rx = 398 + i * 56;
         const ch = (cal[i] / 1000) * maxBarH;
-        ctx.fillStyle = "#e2e8f0";
+        ctx.fillStyle = pal.barBg;
         ctx.fillRect(rx, barBaseY - maxBarH, 34, maxBarH);
         ctx.fillStyle = "#0f766e";
         ctx.fillRect(rx, barBaseY - ch, 34, ch);
-        ctx.fillStyle = "#1e293b";
+        ctx.fillStyle = pal.text;
         ctx.fillText(String(cal[i]), rx + 3, barBaseY - ch - 5);
         ctx.fillText(`S${i + 1}`, rx + 9, barBaseY + 16);
       }
@@ -708,9 +723,10 @@ export class LearningCenter {
           <span>Compare Naive Static Threshold: <strong id="w3-static-lbl">500 ADC</strong></span>
           <input type="range" id="w3-static" min="320" max="800" step="5" value="500" />
         </label>
-        <div style="display:flex;gap:8px;align-items:end">
+        <div style="display:flex;gap:8px;align-items:end;flex-wrap:wrap">
           <button id="w3-btn-noisy" class="btn btn-subtle" style="padding:6px 11px">+ Add Glare Sample</button>
-          <button id="w3-btn-reset" class="btn btn-subtle" style="padding:6px 11px">Reset Points</button>
+          <button id="w3-btn-reset" class="btn btn-subtle" style="padding:6px 11px">Reset</button>
+          <button id="w3-btn-apply" class="btn-chip active" style="padding:7px 11px">📥 Apply OLS (m, b) to Sketch</button>
         </div>
       </div>
       <div class="sbx-metrics" id="w3-metrics"></div>
@@ -774,11 +790,12 @@ export class LearningCenter {
 
       const ctx = cvs.getContext("2d");
       const W = cvs.width, H = cvs.height;
-      ctx.fillStyle = "#f8fafc";
+      const pal = canvasPalette();
+      ctx.fillStyle = pal.bg;
       ctx.fillRect(0, 0, W, H);
 
       // Grid
-      ctx.strokeStyle = "#e2e8f0";
+      ctx.strokeStyle = pal.grid;
       ctx.lineWidth = 1;
       for (let gx = 0; gx <= 700; gx += 100) {
         const px = xToPx(gx);
@@ -864,6 +881,14 @@ export class LearningCenter {
       render();
     });
 
+    mount.querySelector("#w3-btn-apply")?.addEventListener("click", () => {
+      const { m, b } = computeOLS(samples);
+      if (this.onApplyParamsToSketch) {
+        this.onApplyParamsToSketch({ kind: "ols", m, b });
+      }
+      this.close();
+    });
+
     render();
   }
 
@@ -893,8 +918,9 @@ export class LearningCenter {
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px">
         <button id="w4-btn-find-kc" class="btn-chip">1. Test Critical Gain ($K_p = K_c = 120, K_i=0, K_d=0$)</button>
-        <button id="w4-btn-zn-classic" class="btn-chip">2. Apply Classic Z–N PID ($0.6 K_c$)</button>
-        <button id="w4-btn-zn-smooth" class="btn-chip active">3. Apply Smooth Robotics PID ($0.33 K_c$)</button>
+        <button id="w4-btn-zn-classic" class="btn-chip">2. Classic Z–N PID ($0.6 K_c$)</button>
+        <button id="w4-btn-zn-smooth" class="btn-chip">3. Smooth Robotics PID ($0.33 K_c$)</button>
+        <button id="w4-btn-apply" class="btn-chip active">📥 Apply Gains to Sketch</button>
       </div>
       <div class="sbx-metrics" id="w4-metrics"></div>
       <canvas id="w4-canvas" class="sbx-canvas" width="720" height="215"></canvas>
@@ -984,14 +1010,15 @@ export class LearningCenter {
 
       const ctx = cvs.getContext("2d");
       const W = cvs.width, H = cvs.height;
-      ctx.fillStyle = "#f8fafc";
+      const pal = canvasPalette();
+      ctx.fillStyle = pal.bg;
       ctx.fillRect(0, 0, W, H);
 
       const midY = H / 2;
       const scaleY = (H - 36) / 70; // -35mm .. +35mm
 
       // Gridlines
-      ctx.strokeStyle = "#e2e8f0";
+      ctx.strokeStyle = pal.grid;
       ctx.lineWidth = 1;
       for (let sec = 0; sec <= 3.0; sec += 0.5) {
         const px = 46 + (sec / 3.0) * (W - 64);
@@ -1052,6 +1079,12 @@ export class LearningCenter {
       kd = Number((0.11 * Kc * Pc).toFixed(1));
       syncSliders();
     });
+    mount.querySelector("#w4-btn-apply")?.addEventListener("click", () => {
+      if (this.onApplyParamsToSketch) {
+        this.onApplyParamsToSketch({ kind: "pid", kp, ki, kd });
+      }
+      this.close();
+    });
 
     // Start with Smooth Robotics PID selected
     kp = 40; ki = 42; kd = 9.5;
@@ -1101,7 +1134,8 @@ export class LearningCenter {
 
       const ctx = cvs.getContext("2d");
       const W = cvs.width, H = cvs.height;
-      ctx.fillStyle = "#f8fafc";
+      const pal = canvasPalette();
+      ctx.fillStyle = pal.bg;
       ctx.fillRect(0, 0, W, H);
 
       const cx = W / 2, cy = H / 2;
@@ -1185,7 +1219,8 @@ export class LearningCenter {
 
       const ctx = cvs.getContext("2d");
       const W = cvs.width, H = cvs.height;
-      ctx.fillStyle = "#f8fafc";
+      const pal = canvasPalette();
+      ctx.fillStyle = pal.bg;
       ctx.fillRect(0, 0, W, H);
 
       // Ideal curved tape path

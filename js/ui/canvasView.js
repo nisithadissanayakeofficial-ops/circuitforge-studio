@@ -515,12 +515,14 @@ export class CanvasView {
 
     pinEl.addEventListener("pointerenter", (e) => {
       this.showPinTooltip(e.clientX, e.clientY, tooltipTitle, tooltipMeta, endpoint);
+      this.focusWiresForEndpoint(endpoint);
     });
     pinEl.addEventListener("pointermove", (e) => {
       this.movePinTooltip(e.clientX, e.clientY);
     });
     pinEl.addEventListener("pointerleave", () => {
       this.tooltip.classList.add("hidden");
+      this.clearWireFocus();
     });
     pinEl.addEventListener("click", (e) => this.handlePinClick(endpoint, e));
 
@@ -1099,7 +1101,45 @@ export class CanvasView {
         this.selectItem({ kind: "wire", id: w.id });
       });
 
+      g.addEventListener("pointerenter", () => {
+        this.focusWireById(w.id, `${w.from.replace(":", " · ")}  ↔  ${w.to.replace(":", " · ")}`);
+      });
+      g.addEventListener("pointerleave", () => {
+        this.clearWireFocus();
+      });
+
       this.wiresLayer.appendChild(g);
+    }
+  }
+
+  focusWireById(wireId, label) {
+    this.wiresLayer.classList.add("wires-layer-focus");
+    for (const g of this.wiresLayer.querySelectorAll(".wire-group")) {
+      g.classList.toggle("wire-focused", g.dataset.wireId === wireId);
+    }
+    if (this.hintEl && !this.wiringStart && label) {
+      this.hintEl.textContent = `Wire Connection: ${label}`;
+    }
+  }
+
+  focusWiresForEndpoint(endpoint) {
+    const matchingIds = new Set(
+      this.bus.wires.filter((w) => w.from === endpoint || w.to === endpoint).map((w) => w.id)
+    );
+    if (matchingIds.size === 0) return;
+    this.wiresLayer.classList.add("wires-layer-focus");
+    for (const g of this.wiresLayer.querySelectorAll(".wire-group")) {
+      g.classList.toggle("wire-focused", matchingIds.has(g.dataset.wireId));
+    }
+  }
+
+  clearWireFocus() {
+    this.wiresLayer.classList.remove("wires-layer-focus");
+    for (const g of this.wiresLayer.querySelectorAll(".wire-group")) {
+      g.classList.remove("wire-focused");
+    }
+    if (this.hintEl && !this.wiringStart) {
+      this.hintEl.textContent = "Click any two pins to connect a wire. Hover any wire or pin to trace its connection.";
     }
   }
 

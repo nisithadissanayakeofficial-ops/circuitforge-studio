@@ -108,7 +108,12 @@ export class RobotArena {
       laps: 0,
       lapStartSimMs: 0,
       lastLapSec: 0,
-      passedMidGate: false
+      bestLapSec: 0,
+      passedMidGate: false,
+      onLineSamples: 0,
+      totalSamples: 0,
+      nudgeFlashUntil: 0,
+      simClockMs: 0
     };
 
     this.breadcrumbs = []; // { x, y, speed, onLine }
@@ -226,9 +231,31 @@ export class RobotArena {
     this.robot.forwardSpeed = 0;
     this.robot.omega = 0;
     this.robot.laps = 0;
+    this.robot.lapStartSimMs = 0;
+    this.robot.lastLapSec = 0;
+    this.robot.bestLapSec = 0;
     this.robot.passedMidGate = false;
+    this.robot.onLineSamples = 0;
+    this.robot.totalSamples = 0;
+    this.robot.simClockMs = 0;
     this.breadcrumbs = [];
     this.sampleAllSensors();
+  }
+
+  /**
+   * Physical push-test disturbance: nudges robot sideways & rotates slightly to test PID recovery!
+   */
+  nudgeRobot() {
+    const dir = Math.random() >= 0.5 ? 1 : -1;
+    const perpX = -Math.sin(this.robot.heading);
+    const perpY = Math.cos(this.robot.heading);
+    this.robot.x = Math.max(30, Math.min(WORLD_W - 30, this.robot.x + perpX * 15 * dir));
+    this.robot.y = Math.max(30, Math.min(WORLD_H - 30, this.robot.y + perpY * 15 * dir));
+    this.robot.heading += 0.28 * dir;
+    this.robot.omega += 1.8 * dir;
+    this.robot.nudgeFlashUntil = performance.now() + 650;
+    this.sampleAllSensors();
+    this.render();
   }
 
   canvasEventToWorld(e) {
@@ -353,7 +380,10 @@ export class RobotArena {
     const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255; // 1.0 white, ~0.07 black tape
     let darkness = Math.max(0, Math.min(1, (0.96 - lum) / 0.88));
 
-    // Real-World Sunlight Glare & Optical Floor Noise
+    // Natural mild overhead lighting variance across mat + Real-World Sunlight Glare & Optical Floor Noise
+    const overheadGrad = 0.045 + 0.03 * Math.sin(wx * 0.008 + wy * 0.006);
+    darkness = Math.max(0, Math.min(1, darkness + (darkness < 0.3 ? overheadGrad : -overheadGrad * 0.4)));
+
     const glareRatio = (this.env.sunGlare || 0) / 100;
     if (glareRatio > 0.01) {
       // Spatially coherent window-sunbeam washout zone + high-frequency dust speckle noise
@@ -568,12 +598,28 @@ export class RobotArena {
     this.bus.robotTelemetry.accX = ((this.robot.vx - prevVx) / dt) * PX_TO_CM * 0.01;
     this.bus.robotTelemetry.accY = ((this.robot.vy - prevVy) / dt) * PX_TO_CM * 0.01;
 
-    // Lap Gate Check
+    // Lap Gate Check & Smoothness Tracking Score
+    this.robot.simClockMs += dt * 1000;
+    if (speedPx > 5) {
+      this.robot.totalSamples++;
+      if (this.robot.sensorValues.some((v) => v > 0.42)) {
+        this.robot.onLineSamples++;
+      }
+    }
+
     if (this.robot.y < 180) {
       this.robot.passedMidGate = true;
     }
     if (this.robot.passedMidGate && this.robot.y > 380 && Math.abs(this.robot.x - 220) < 28) {
-      this.robot.laps++;
+      const lapSec = (this.robot.simClockMs - this.robot.lapStartSimMs) / 1000;
+      if (lapSec > 1.5) {
+        this.robot.laps++;
+        this.robot.lastLapSec = lapSec;
+        if (!this.robot.bestLapSec || lapSec < this.robot.bestLapSec) {
+          this.robot.bestLapSec = lapSec;
+        }
+        this.robot.lapStartSimMs = this.robot.simClockMs;
+      }
       this.robot.passedMidGate = false;
     }
 
@@ -669,57 +715,136 @@ export class RobotArena {
       ctx.restore();
     }
 
-    // 5. Draw Ultrasonic Raycast Cone
+    // Floor Slope Indicator Badge (when incline != 0°)
+    if (this.env.slopeDeg && Math.abs(this.env.slopeDeg) > 0) {
+      ctx.save();
+      ctx.fillStyle = "rgba(15, 23, 42, 0.78)";
+      ctx.beginPath();
+      ctx.roundRect(W - 142, 16, 126, 26, 7);
+      ctx.fill();
+      ctx.fillStyle = "#fde047";
+      ctx.font = "600 11px monospace";
+      const arrow = this.env.slopeDeg > 0 ? "↗ Uphill" : "↘ Downhill";
+      ctx.fillText(`${arrow} ${Math.abs(this.env.slopeDeg)}°`, W - 132, 33);
+      ctx.restore();
+    }
+
+    // 5. Draw Ultrasonic Acoustic Fan Cone + Target Ping
     const hit = this.robot.ultrasonicHit;
     if (hit) {
       const sx = this.robot.x + Math.cos(this.robot.heading) * 24;
       const sy = this.robot.y + Math.sin(this.robot.heading) * 24;
+      const hitDistPx = Math.hypot(hit.hitX - sx, hit.hitY - sy);
+      const danger = hit.distCm < 32;
       ctx.save();
-      ctx.strokeStyle = hit.distCm < 30 ? "rgba(239, 68, 68, 0.7)" : "rgba(14, 165, 233, 0.45)";
+      ctx.fillStyle = danger ? "rgba(239, 68, 68, 0.13)" : "rgba(14, 165, 233, 0.09)";
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.arc(sx, sy, Math.min(hitDistPx, 240), this.robot.heading - 0.15, this.robot.heading + 0.15);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.strokeStyle = danger ? "rgba(239, 68, 68, 0.75)" : "rgba(14, 165, 233, 0.48)";
       ctx.setLineDash([5, 4]);
-      ctx.lineWidth = 1.8;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
       ctx.lineTo(hit.hitX, hit.hitY);
       ctx.stroke();
-      ctx.fillStyle = hit.distCm < 30 ? "#ef4444" : "#0284c7";
+
+      ctx.fillStyle = danger ? "#ef4444" : "#0284c7";
       ctx.beginPath();
       ctx.arc(hit.hitX, hit.hitY, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
-    // 6. Draw Differential-Drive Robot Chassis
+    // 6. Draw Detailed Differential-Drive Robot Chassis
     ctx.save();
     ctx.translate(this.robot.x, this.robot.y);
     ctx.rotate(this.robot.heading);
 
-    // Left & Right Rubber Tires
-    ctx.fillStyle = "#0f172a";
-    ctx.fillRect(-13, -24, 24, 7); // Left wheel
-    ctx.fillRect(-13, 17, 24, 7);  // Right wheel
+    // Physical Nudge Disturbance Shock Ring
+    if (performance.now() < this.robot.nudgeFlashUntil) {
+      ctx.strokeStyle = "#f59e0b";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
-    // Acrylic/PCB Robot Chassis Body
-    ctx.fillStyle = this.bus.boardType === "esp32" ? "#065f46" : "#0369a1";
-    ctx.strokeStyle = "#0f172a";
-    ctx.lineWidth = 2;
+    // Soft Ground Drop Shadow
+    ctx.fillStyle = "rgba(15, 23, 42, 0.14)";
     ctx.beginPath();
-    ctx.roundRect(-22, -18, 46, 36, 10);
+    ctx.roundRect(-21, -17, 46, 38, 10);
+    ctx.fill();
+
+    // Left & Right Rubber Tires with Animated Tread Ticks
+    const drawTire = (yTop, distCm) => {
+      ctx.fillStyle = "#0f172a";
+      ctx.beginPath();
+      ctx.roundRect(-14, yTop, 26, 7.5, 2);
+      ctx.fill();
+      ctx.strokeStyle = "#475569";
+      ctx.lineWidth = 1.4;
+      const phase = ((distCm * 2.4) % 6 + 6) % 6;
+      for (let tx = -12 + phase; tx < 11; tx += 6) {
+        ctx.beginPath();
+        ctx.moveTo(tx, yTop + 1);
+        ctx.lineTo(tx, yTop + 6.5);
+        ctx.stroke();
+      }
+    };
+    drawTire(-25, this.robot.leftWheelDistCm);
+    drawTire(17.5, this.robot.rightWheelDistCm);
+
+    // Clear Acrylic Base Plate
+    ctx.fillStyle = "#e2e8f0";
+    ctx.strokeStyle = "#334155";
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.roundRect(-23, -18, 46, 36, 10);
     ctx.fill();
     ctx.stroke();
 
-    // Direction Arrow & MCU silk
-    ctx.fillStyle = "#bae6fd";
+    // Mounted Miniature Microcontroller Board (Arduino Uno Teal or ESP32 Matte Black)
+    if (this.bus.boardType === "esp32") {
+      ctx.fillStyle = "#111827";
+      ctx.beginPath();
+      ctx.roundRect(-16, -11, 28, 22, 4);
+      ctx.fill();
+      // Silver ESP-WROOM-32 RF Shield
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(0, -7, 10, 14);
+      ctx.fillStyle = "#38bdf8";
+      ctx.beginPath(); ctx.arc(-11, 0, 2.2, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = "#0e7490";
+      ctx.beginPath();
+      ctx.roundRect(-16, -12, 29, 24, 4);
+      ctx.fill();
+      // Mini ATmega328P chip & USB connector
+      ctx.fillStyle = "#18181b";
+      ctx.fillRect(-4, -5, 13, 10);
+      ctx.fillStyle = "#cbd5e1";
+      ctx.fillRect(-18, -5, 5, 10);
+      ctx.fillStyle = "#22c55e";
+      ctx.beginPath(); ctx.arc(9, -7, 2, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Front Direction Chevron & IR Sensor Bar Bracket
+    ctx.fillStyle = "#0f766e";
     ctx.beginPath();
-    ctx.moveTo(14, 0);
-    ctx.lineTo(2, -7);
-    ctx.lineTo(2, 7);
+    ctx.moveTo(18, 0);
+    ctx.lineTo(13, -4.5);
+    ctx.lineTo(13, 4.5);
     ctx.closePath();
     ctx.fill();
 
-    // Front IR Sensor Bar Bracket
     ctx.fillStyle = "#1e293b";
-    ctx.fillRect(19, -21, 7, 42);
+    ctx.beginPath();
+    ctx.roundRect(19, -21, 7, 42, 2);
+    ctx.fill();
     ctx.restore();
 
     // 7. Draw 5-Channel IR Sensor Spots (Green = White Floor, Bright Red = Over Black Line!)
@@ -740,14 +865,21 @@ export class RobotArena {
       const irDots = this.robot.sensorValues
         .map((v) => `<span class="ir-hud-dot ${v >= 0.48 ? "on" : ""}" title="${Math.round(v * 100)}% dark"></span>`)
         .join("");
+      const trackScore = this.robot.totalSamples > 10
+        ? Math.round((this.robot.onLineSamples / this.robot.totalSamples) * 100)
+        : 100;
+      const lapInfo = this.robot.bestLapSec > 0
+        ? `${this.robot.laps} (Best ${this.robot.bestLapSec.toFixed(1)}s)`
+        : `${this.robot.laps}`;
 
       this.hudEl.innerHTML = `
-        <span><strong>Speed:</strong> ${this.robot.forwardSpeed.toFixed(1)} cm/s</span>
-        <span><strong>L/R Drive:</strong> ${lPwr}% / ${rPwr}%</span>
-        <span><strong>IR Bar:</strong> <span class="ir-hud-strip">${irDots}</span></span>
-        <span><strong>Err:</strong> ${this.robot.crossTrackErrorMm} mm</span>
-        <span><strong>Sonar:</strong> ${this.robot.ultrasonicHit.distCm} cm</span>
-        <span><strong>Laps:</strong> ${this.robot.laps}</span>
+        <span><strong>Spd:</strong> ${this.robot.forwardSpeed.toFixed(1)} cm/s</span>
+        <span><strong>L/R:</strong> ${lPwr}/${rPwr}%</span>
+        <span><strong>IR:</strong> <span class="ir-hud-strip">${irDots}</span></span>
+        <span><strong>Err:</strong> ${this.robot.crossTrackErrorMm}mm</span>
+        <span><strong>Sonar:</strong> ${this.robot.ultrasonicHit.distCm}cm</span>
+        <span><strong>Score:</strong> ${trackScore}%</span>
+        <span><strong>Laps:</strong> ${lapInfo}</span>
       `;
     }
   }

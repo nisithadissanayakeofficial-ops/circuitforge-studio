@@ -4,6 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CircuitForge — Virtual Arduino, ESP32 &amp; Robotics Studio</title>
+  <meta name="description" content="Interactive browser-based Arduino Uno &amp; ESP32 robotics simulator with real-world 2D physics arena, C++ interpreter, Auto-Calibration, OLS Linear Regression, and Ziegler-Nichols PID/Kc labs." />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="CircuitForge — Virtual Arduino, ESP32 &amp; Real-World Robotics Studio" />
+  <meta property="og:description" content="Wire Arduino Uno &amp; ESP32 circuits, run real C++ firmware, and stress-test autonomous PID line followers under tire slip, sunlight glare, floor slopes, and battery sag." />
+  <meta property="og:url" content="https://circuitforge-studio.netlify.app" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Crect x='6' y='6' width='20' height='20' rx='5' fill='none' stroke='%23ffffff' stroke-width='2.2'/%3E%3Ccircle cx='12.5' cy='12.5' r='2.3' fill='%2399f6e4'/%3E%3Ccircle cx='19.5' cy='19.5' r='2.3' fill='%23ffffff'/%3E%3Cpath d='M12.5 14.8V17.5a2 2 0 0 0 2 2h2.7' fill='none' stroke='%23ffffff' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./styles/main.css" />
   <link rel="stylesheet" href="./styles/canvas.css" />
   <link rel="stylesheet" href="./styles/editor.css" />
@@ -149,7 +156,10 @@
             <button class="stage-mode-btn active" data-stage-mode="arena">Robot Arena</button>
             <button class="stage-mode-btn" data-stage-mode="split">Split View</button>
           </div>
-          <span class="stage-mode-tip" id="board-spec-summary">Arduino Uno R3 · 5V</span>
+          <div class="stage-meta-right">
+            <span class="active-project-pill" id="active-project-name" title="Currently Loaded Lab">Auto-Calibrating + OLS PID</span>
+            <span class="stage-mode-tip" id="board-spec-summary">Arduino Uno R3 · 5V</span>
+          </div>
         </div>
 
         <div class="stage-split-body" id="stage-split-body">
@@ -167,6 +177,8 @@
               </div>
 
               <div class="canvas-actions">
+                <button id="btn-undo" class="btn-chip" title="Undo Circuit Edit (Ctrl+Z)" disabled>↩</button>
+                <button id="btn-redo" class="btn-chip" title="Redo Circuit Edit (Ctrl+Y)" disabled>↪</button>
                 <button id="btn-auto-layout" class="btn-chip" title="Center &amp; Fit Circuit">Fit</button>
                 <button id="btn-zoom-out" class="btn-chip" title="Zoom Out">−</button>
                 <span id="zoom-readout" class="zoom-readout">100%</span>
@@ -206,6 +218,7 @@
                   <option value="custom_paint">Track 4: Custom Paint</option>
                 </select>
                 <button id="btn-arena-respawn" class="btn-chip" title="Place Robot Back on Start Line">↺ Reset</button>
+                <button id="btn-arena-nudge" class="btn-chip" title="Inject Physical Sideways Bump to Test PID Recovery!">⚡ Nudge</button>
               </div>
 
               <div class="arena-toolbar-group">
@@ -264,6 +277,9 @@
             </div>
 
             <div class="arena-canvas-wrap">
+              <div id="arena-start-hint" class="arena-start-hint">
+                Press <strong>▶ Run</strong> to watch live calibration &amp; PID tracking — drag robot or boxes anytime
+              </div>
               <canvas id="arena-canvas" class="arena-canvas" width="860" height="520"></canvas>
             </div>
 

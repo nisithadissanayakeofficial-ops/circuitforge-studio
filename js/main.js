@@ -26,10 +26,16 @@ class CircuitForgeStudio {
 
     this.canvasView = new CanvasView({
       bus: this.bus,
-      onStateMutated: () => this.persistWorkspaceDraft(),
+      onStateMutated: () => {
+        this.pushCircuitHistory();
+        this.persistWorkspaceDraft();
+      },
       onOpenGuide: (compType) => this.openComponentGuide(compType),
       onRequestReset: () => this.resetSimulation()
     });
+
+    this.historyStack = [];
+    this.historyIndex = -1;
 
     this.editor = new CodeEditor({
       onChange: () => {
@@ -44,6 +50,7 @@ class CircuitForgeStudio {
         this.editor.setValue(snippet);
         this.toast("Loaded chapter C++ code into Sketch Editor!");
       },
+      onApplyParamsToSketch: (payload) => this.applyMathParamsToSketch(payload),
       onLaunchPracticeProject: (projectId, lessonId) => {
         if (lessonId) {
           this.activeLessonId = lessonId;
@@ -155,6 +162,24 @@ class CircuitForgeStudio {
       if (iconEl) iconEl.textContent = next === "dark" ? "☀️" : "🌙";
       try { localStorage.setItem("circuitforge_theme", next); } catch (_) {}
       this.consoleView.renderPlotter();
+      if (!document.getElementById("learning-centre-modal")?.classList.contains("hidden")) {
+        this.learningCenter.render();
+      }
+    });
+
+    // Circuit Undo / Redo
+    document.getElementById("btn-undo")?.addEventListener("click", () => this.undoCircuit());
+    document.getElementById("btn-redo")?.addEventListener("click", () => this.redoCircuit());
+    window.addEventListener("keydown", (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === "TEXTAREA" || tag === "INPUT" || tag === "SELECT") return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z" && !e.shiftKey) {
+        e.preventDefault();
+        this.undoCircuit();
+      } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === "y" || (e.shiftKey && e.key.toLowerCase() === "z"))) {
+        e.preventDefault();
+        this.redoCircuit();
+      }
     });
 
     // Collapsible Console Toggle
@@ -361,6 +386,11 @@ class CircuitForgeStudio {
     document.getElementById("btn-arena-respawn")?.addEventListener("click", () => {
       this.arena.respawnRobot();
       this.arena.render();
+    });
+
+    document.getElementById("btn-arena-nudge")?.addEventListener("click", () => {
+      this.arena.nudgeRobot();
+      this.toast("Injected physical sideways nudge — observe PID recovery!");
     });
 
     document.getElementById("btn-arena-clear")?.addEventListener("click", () => {
@@ -751,15 +781,99 @@ class CircuitForgeStudio {
     }
 
     this.updateBoardHeaderUI();
+    const projPill = document.getElementById("active-project-name");
+    if (projPill) projPill.textContent = proj.title || "Custom Lab";
     this.editor.setValue(proj.code);
     this.consoleView.clearAll();
     this.canvasView.selectItem(null);
     this.canvasView.rebuildAll();
+    this.historyStack = [];
+    this.historyIndex = -1;
+    this.pushCircuitHistory();
     this.setStageMode(proj.autoArenaView || "circuit");
     this.setCompileBadge("Ready", "ok");
 
     if (autoStart) {
       this.startSimulation();
+    }
+  }
+
+  pushCircuitHistory() {
+    const snap = JSON.stringify({
+      mcuPos: this.canvasView.mcuPos,
+      components: this.bus.components,
+      wires: this.bus.wires
+    });
+    if (this.historyStack[this.historyIndex] === snap) return;
+    this.historyStack = this.historyStack.slice(0, this.historyIndex + 1);
+    this.historyStack.push(snap);
+    if (this.historyStack.length > 40) this.historyStack.shift();
+    this.historyIndex = this.historyStack.length - 1;
+    this.syncUndoRedoButtons();
+  }
+
+  restoreCircuitSnapshot(snapStr) {
+    try {
+      const snap = JSON.parse(snapStr);
+      this.canvasView.mcuPos = snap.mcuPos;
+      this.bus.components = snap.components;
+      this.bus.wires = snap.wires;
+      this.bus.propagateHardware();
+      this.canvasView.selectItem(null);
+      this.canvasView.rebuildAll();
+      this.syncUndoRedoButtons();
+    } catch (_) {}
+  }
+
+  undoCircuit() {
+    if (this.historyIndex <= 0) return;
+    this.historyIndex--;
+    this.restoreCircuitSnapshot(this.historyStack[this.historyIndex]);
+    this.toast("Undid circuit change");
+  }
+
+  redoCircuit() {
+    if (this.historyIndex >= this.historyStack.length - 1) return;
+    this.historyIndex++;
+    this.restoreCircuitSnapshot(this.historyStack[this.historyIndex]);
+    this.toast("Redid circuit change");
+  }
+
+  syncUndoRedoButtons() {
+    const u = document.getElementById("btn-undo");
+    const r = document.getElementById("btn-redo");
+    if (u) u.disabled = this.historyIndex <= 0;
+    if (r) r.disabled = this.historyIndex >= this.historyStack.length - 1;
+  }
+
+  applyMathParamsToSketch(payload) {
+    let code = this.editor.getValue();
+    if (payload.kind === "ols") {
+      const mVal = payload.m.toFixed(3);
+      const bVal = payload.b.toFixed(1);
+      if (/olsSlope\s*=/.test(code)) {
+        code = code
+          .replace(/olsSlope\s*=\s*[-0-9.]+/, `olsSlope = ${mVal}`)
+          .replace(/olsIntercept\s*=\s*[-0-9.]+/, `olsIntercept = ${bVal}`);
+      } else {
+        code = `// Fitted OLS Sensor Threshold Model (from Learning Centre)\nfloat olsSlope = ${mVal}, olsIntercept = ${bVal};\n\n` + code;
+      }
+      this.editor.setValue(code);
+      this.toast(`Applied OLS model (T = ${mVal}·x + ${bVal}) to Sketch!`);
+    } else if (payload.kind === "pid") {
+      const kpV = payload.kp.toFixed(1);
+      const kiV = (payload.ki / 100).toFixed(3);
+      const kdV = (payload.kd * 4.5).toFixed(1);
+      if (/float\s+Kp\s*=/.test(code)) {
+        code = code
+          .replace(/(float\s+Kp\s*=\s*)[-0-9.]+/, `$1${kpV}`)
+          .replace(/(float\s+Ki\s*=\s*)[-0-9.]+/, `$1${kiV}`)
+          .replace(/(float\s+Kd\s*=\s*)[-0-9.]+/, `$1${kdV}`);
+      } else {
+        code = `// Ziegler-Nichols Tuned PID Gains\nfloat Kp = ${kpV}, Ki = ${kiV}, Kd = ${kdV};\n\n` + code;
+      }
+      this.editor.setValue(code);
+      this.toast(`Applied tuned PID gains (Kp=${kpV}, Ki=${kiV}, Kd=${kdV}) to Sketch!`);
     }
   }
 
@@ -832,6 +946,7 @@ class CircuitForgeStudio {
     if (runLabel) runLabel.textContent = running ? "Stop" : "Run";
     if (resetBtn) resetBtn.disabled = !running;
     if (simLed) simLed.classList.toggle("running", running);
+    document.getElementById("arena-start-hint")?.classList.toggle("hidden", running);
   }
 
   setCompileBadge(text, state) {
@@ -853,7 +968,7 @@ class CircuitForgeStudio {
     let frameNum = 0;
 
     const tick = (now) => {
-      const dt = Math.min(50, Math.max(0, now - lastTs));
+      const dt = Math.min(80, Math.max(0, now - lastTs));
       lastTs = now;
       frameNum++;
 
@@ -863,7 +978,13 @@ class CircuitForgeStudio {
         if (timeEl) timeEl.textContent = this.formatMillis(this.runtime.simMillis);
       }
 
-      this.arena.stepPhysics(dt * this.runtime.speedMultiplier, this.runtime.running);
+      // Sub-step robot physics cleanly in <= 20ms increments for crisp cornering even on busy CPUs
+      let rem = dt * this.runtime.speedMultiplier;
+      while (rem > 0) {
+        const sub = Math.min(20, rem);
+        this.arena.stepPhysics(sub, this.runtime.running);
+        rem -= sub;
+      }
       if (this.stageMode !== "circuit") {
         this.arena.render();
       }
