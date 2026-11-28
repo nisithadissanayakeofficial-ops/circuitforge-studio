@@ -1,0 +1,405 @@
+/* Calm, Low-Strain Code Editor & Collapsible Console */
+.editor-toolbar {
+  height: 44px;
+  min-height: 44px;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 12px;
+  gap: 8px;
+}
+
+.editor-file-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.compile-badge {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.compile-badge.ok {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.compile-badge.err {
+  background: rgba(220, 38, 38, 0.12);
+  color: #dc2626;
+}
+
+.editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Spacious, Easy-Reading Code Stage */
+.editor-wrapper {
+  flex: 1;
+  min-height: 160px;
+  display: flex;
+  position: relative;
+  background: var(--bg-subtle);
+  overflow: hidden;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 21px;
+}
+
+.line-gutter {
+  width: 44px;
+  min-width: 44px;
+  padding: 14px 10px 14px 0;
+  text-align: right;
+  background: var(--bg-subtle);
+  border-right: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  user-select: none;
+  overflow: hidden;
+  white-space: pre;
+  font-size: 11.5px;
+  line-height: 21px;
+  opacity: 0.7;
+}
+
+.code-stage {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-surface);
+}
+
+.active-line-highlight {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 21px;
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  pointer-events: none;
+  z-index: 1;
+  transition: top 0.06s linear;
+}
+
+.code-highlight,
+.code-textarea {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 14px 16px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 21px;
+  tab-size: 2;
+  white-space: pre;
+  overflow: auto;
+  border: none;
+  outline: none;
+}
+
+.code-highlight {
+  pointer-events: none;
+  color: var(--text-primary);
+  z-index: 2;
+}
+
+.code-textarea {
+  background: transparent;
+  color: transparent;
+  caret-color: var(--accent);
+  resize: none;
+  z-index: 3;
+}
+
+.code-textarea::selection {
+  background: rgba(37, 99, 235, 0.18);
+  color: transparent;
+}
+
+/* Gentle Syntax Highlighting (Light & Dark Adaptive) */
+html[data-theme="light"] .tok-kw { color: #7c3aed; font-weight: 600; }
+html[data-theme="light"] .tok-type { color: #0284c7; font-weight: 600; }
+html[data-theme="light"] .tok-fn { color: #b45309; }
+html[data-theme="light"] .tok-api { color: #0f766e; font-weight: 600; }
+html[data-theme="light"] .tok-num { color: #c2410c; }
+html[data-theme="light"] .tok-str { color: #15803d; }
+html[data-theme="light"] .tok-com { color: #94a3b8; font-style: italic; }
+html[data-theme="light"] .tok-pre { color: #be185d; }
+html[data-theme="light"] .tok-const { color: #2563eb; font-weight: 600; }
+
+html[data-theme="dark"] .tok-kw { color: #c084fc; font-weight: 600; }
+html[data-theme="dark"] .tok-type { color: #38bdf8; }
+html[data-theme="dark"] .tok-fn { color: #fbbf24; }
+html[data-theme="dark"] .tok-api { color: #2dd4bf; font-weight: 600; }
+html[data-theme="dark"] .tok-num { color: #fb923c; }
+html[data-theme="dark"] .tok-str { color: #86efac; }
+html[data-theme="dark"] .tok-com { color: #64748b; font-style: italic; }
+html[data-theme="dark"] .tok-pre { color: #f472b6; }
+html[data-theme="dark"] .tok-const { color: #60a5fa; font-weight: 600; }
+
+/* Code Explainer Drawer */
+.code-explainer-drawer {
+  max-height: 165px;
+  overflow-y: auto;
+  background: var(--bg-subtle);
+  border-top: 1px solid var(--border-subtle);
+  padding: 10px 14px;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.explainer-item {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.explainer-item code {
+  font-family: var(--font-mono);
+  color: var(--accent);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  padding: 1px 6px;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+/* Collapsible Bottom Console */
+.console-panel {
+  height: 205px;
+  min-height: 38px;
+  max-height: 55%;
+  background: var(--bg-surface);
+  display: flex;
+  flex-direction: column;
+}
+
+.console-panel.collapsed {
+  height: 38px !important;
+  min-height: 38px !important;
+}
+
+.console-panel.collapsed .console-pane {
+  display: none !important;
+}
+
+.console-tabs {
+  height: 38px;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  gap: 4px;
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.console-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 8px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.console-tab:hover {
+  color: var(--text-primary);
+}
+
+.console-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+.console-spacer {
+  flex: 1;
+}
+
+.iot-pill {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+}
+
+.iot-pill.offline {
+  background: var(--bg-app);
+  color: var(--text-muted);
+}
+
+.iot-pill.online {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.console-pane {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+}
+
+.console-pane.active {
+  display: flex;
+}
+
+.diagnostics-bar {
+  background: rgba(220, 38, 38, 0.1);
+  border-bottom: 1px solid rgba(220, 38, 38, 0.25);
+  color: #dc2626;
+  padding: 6px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.serial-output {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 14px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.serial-sys { color: var(--accent); font-weight: 500; }
+.serial-warn { color: #d97706; }
+.serial-err { color: #dc2626; }
+
+.serial-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-top: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+}
+
+.serial-input-row input {
+  flex: 1;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  outline: none;
+}
+
+.serial-input-row input:focus {
+  border-color: var(--accent);
+}
+
+.baud-indicator {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Plotter & IoT */
+.plotter-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 5px 12px;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.checkbox-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+
+.plotter-canvas {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.iot-dashboard {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px 12px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+
+.iot-card {
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: 9px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.iot-card-label {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.iot-card-val {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.pins-table-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 12px;
+}
+
+.pins-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.pins-table th {
+  text-align: left;
+  color: var(--text-muted);
+  font-weight: 600;
+  padding: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.pins-table td {
+  padding: 6px;
+  border-bottom: 1px solid var(--border-subtle);
+}

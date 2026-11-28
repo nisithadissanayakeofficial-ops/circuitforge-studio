@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CircuitForge — Virtual Arduino, ESP32 &amp; Robotics Studio</title>
+  <link rel="stylesheet" href="./styles/main.css" />
+  <link rel="stylesheet" href="./styles/canvas.css" />
+  <link rel="stylesheet" href="./styles/editor.css" />
+  <link rel="stylesheet" href="./styles/learn.css" />
+</head>
+<body>
+  <div id="app" class="studio-shell">
+    <!-- Clean, Uncluttered Top Header -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <button id="btn-toggle-sidebar" class="btn btn-icon" title="Show / Hide Left Panel">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+            <path d="M3 5h14M3 10h14M3 15h10"/>
+          </svg>
+        </button>
+
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 32 32" width="20" height="20" fill="none">
+              <rect x="5" y="5" width="22" height="22" rx="6" stroke="currentColor" stroke-width="2.2"/>
+              <circle cx="12" cy="12" r="2.3" fill="currentColor"/>
+              <circle cx="20" cy="20" r="2.3" fill="currentColor"/>
+              <path d="M12 14.3V18a2 2 0 0 0 2 2h3.7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <span class="brand-name">CircuitForge</span>
+        </div>
+
+        <!-- Clean Microcontroller Selector -->
+        <div class="board-switcher" role="group" aria-label="Select Microcontroller">
+          <button id="btn-board-uno" class="board-pill active" data-board="uno" title="Arduino Uno R3 (5V, 10-bit ADC)">
+            Arduino Uno
+          </button>
+          <button id="btn-board-esp32" class="board-pill" data-board="esp32" title="ESP32 DevKit V1 (3.3V, Wi-Fi/IoT, 12-bit ADC)">
+            ESP32
+          </button>
+        </div>
+
+        <button id="btn-projects" class="btn btn-subtle" title="Open Starter Projects &amp; Sandboxes">
+          Projects
+        </button>
+      </div>
+
+      <!-- Center: Simple Run + Reset + Timer -->
+      <div class="topbar-center">
+        <button id="btn-run" class="btn btn-run" title="Start or Stop Simulation (Ctrl+Enter)">
+          <svg id="icon-run" viewBox="0 0 20 20" width="14" height="14" fill="currentColor">
+            <path d="M5 3.8v12.4a.8.8 0 0 0 1.22.68l10.2-6.2a.8.8 0 0 0 0-1.36L6.22 3.12A.8.8 0 0 0 5 3.8z"/>
+          </svg>
+          <span id="label-run">Run</span>
+        </button>
+        <button id="btn-reset" class="btn btn-subtle" title="Reset Board" disabled>
+          Reset
+        </button>
+        <div class="sim-clock" id="sim-clock" title="Simulated MCU Time">
+          <span class="sim-led" id="sim-status-led"></span>
+          <span id="sim-time-label">00:00.00</span>
+        </div>
+      </div>
+
+      <!-- Right: Learn + Theme Toggle + Clean More Menu -->
+      <div class="topbar-right">
+        <button id="btn-academy-quick" class="btn btn-subtle" title="Open Deep Interactive Learning Centre (Auto-Calibration, OLS Regression, PID &amp; Kc)">
+          <span>🎓 Learning Centre</span>
+          <span id="lesson-progress-badge" class="pill-count">0/6</span>
+        </button>
+
+        <button id="btn-theme-toggle" class="btn btn-icon" title="Switch Light / Calm Dark Theme">
+          <span id="theme-icon" style="font-size:14px;line-height:1">🌙</span>
+        </button>
+
+        <div class="popover-anchor">
+          <button id="btn-more-menu" class="btn btn-subtle" title="Simulation Speed, Audio &amp; File Export">
+            Menu ▾
+          </button>
+          <div id="header-more-popover" class="popover-menu hidden">
+            <div class="popover-section-label">Quick Launch</div>
+            <button id="btn-robot-quick" class="popover-item">
+              🤖 Open PID Line Follower Lab
+            </button>
+            <div class="popover-divider"></div>
+            <div class="popover-section-label">Simulation Settings</div>
+            <div class="popover-row">
+              <span>Speed</span>
+              <select id="sim-speed" class="select-compact">
+                <option value="0.25">0.25× Slow</option>
+                <option value="0.5">0.5×</option>
+                <option value="1" selected>1× Normal</option>
+                <option value="2">2× Fast</option>
+              </select>
+            </div>
+            <div class="popover-row">
+              <span>Buzzer Sound</span>
+              <button id="btn-audio-toggle" class="btn-chip active" title="Mute / Unmute Buzzer">On</button>
+            </div>
+            <div class="popover-divider"></div>
+            <div class="popover-section-label">Project Files</div>
+            <button id="btn-export-ino" class="popover-item">Download .ino Sketch</button>
+            <button id="btn-save-json" class="popover-item">Save Project (.json)</button>
+            <label class="popover-item file-label">
+              Import Project (.json / .ino)
+              <input type="file" id="input-import-json" accept=".json,.ino" hidden />
+            </label>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Studio Workspace -->
+    <main class="workspace">
+      <!-- Collapsible Left Sidebar: Parts, Learn, Guide -->
+      <aside class="left-panel" id="left-panel">
+        <div class="sidebar-tabs" role="tablist">
+          <button class="sidebar-tab active" data-sidebar-tab="parts" role="tab" aria-selected="true">Parts</button>
+          <button class="sidebar-tab" data-sidebar-tab="learn" role="tab" aria-selected="false">Learn</button>
+          <button class="sidebar-tab" data-sidebar-tab="guide" role="tab" aria-selected="false">Guide</button>
+        </div>
+
+        <!-- Tab 1: Hardware Components -->
+        <div class="sidebar-pane active" id="sidebar-parts">
+          <div class="search-box">
+            <input type="search" id="part-search" placeholder="Filter parts (LED, motor, sensor...)" autocomplete="off" />
+          </div>
+          <div id="parts-catalog" class="parts-catalog"></div>
+        </div>
+
+        <!-- Tab 2: Interactive Guided Academy -->
+        <div class="sidebar-pane" id="sidebar-learn">
+          <div id="academy-container" class="academy-container"></div>
+        </div>
+
+        <!-- Tab 3: Object Guide -->
+        <div class="sidebar-pane" id="sidebar-guide">
+          <div id="guide-container" class="guide-container"></div>
+        </div>
+      </aside>
+
+      <!-- Center Stage: Clean Mode Switcher (Circuit | Robot Arena | Split) -->
+      <section class="canvas-stage" id="canvas-stage" data-view-mode="arena" aria-label="Interactive Workspace">
+        <div class="stage-mode-bar">
+          <div class="stage-mode-pills" role="tablist">
+            <button class="stage-mode-btn" data-stage-mode="circuit">Circuit</button>
+            <button class="stage-mode-btn active" data-stage-mode="arena">Robot Arena</button>
+            <button class="stage-mode-btn" data-stage-mode="split">Split View</button>
+          </div>
+          <span class="stage-mode-tip" id="board-spec-summary">Arduino Uno R3 · 5V</span>
+        </div>
+
+        <div class="stage-split-body" id="stage-split-body">
+          <!-- Circuit Workbench Sub-Stage -->
+          <div class="circuit-substage hidden" id="circuit-substage">
+            <div class="canvas-toolbar">
+              <div class="wire-palette" id="wire-palette" title="Wire Color">
+                <span class="toolbar-caption">Wire</span>
+                <button class="wire-swatch active" data-color="#e11d48" style="--swatch:#e11d48" title="Red (Power)"></button>
+                <button class="wire-swatch" data-color="#0284c7" style="--swatch:#0284c7" title="Blue (Signal)"></button>
+                <button class="wire-swatch" data-color="#16a34a" style="--swatch:#16a34a" title="Green (Data/SDA)"></button>
+                <button class="wire-swatch" data-color="#d97706" style="--swatch:#d97706" title="Amber (PWM/Analog)"></button>
+                <button class="wire-swatch" data-color="#7c3aed" style="--swatch:#7c3aed" title="Purple"></button>
+                <button class="wire-swatch" data-color="#475569" style="--swatch:#475569" title="Slate (GND)"></button>
+              </div>
+
+              <div class="canvas-actions">
+                <button id="btn-auto-layout" class="btn-chip" title="Center &amp; Fit Circuit">Fit</button>
+                <button id="btn-zoom-out" class="btn-chip" title="Zoom Out">−</button>
+                <span id="zoom-readout" class="zoom-readout">100%</span>
+                <button id="btn-zoom-in" class="btn-chip" title="Zoom In">+</button>
+                <button id="btn-xray" class="btn-chip active" title="Toggle Live Pin Voltage Badges">Probes</button>
+                <button id="btn-clear-wires" class="btn-chip btn-chip-danger" title="Remove All Wires">Clear</button>
+              </div>
+            </div>
+
+            <div id="active-lesson-banner" class="lesson-banner hidden"></div>
+
+            <div id="workbench-viewport" class="workbench-viewport">
+              <div id="workbench-world" class="workbench-world">
+                <svg id="wires-svg" class="wires-svg" width="2400" height="1600" viewBox="0 0 2400 1600">
+                  <g id="wires-layer"></g>
+                  <path id="wire-preview" class="wire-preview hidden" d="" />
+                </svg>
+                <div id="objects-layer" class="objects-layer"></div>
+              </div>
+            </div>
+
+            <div id="selection-inspector" class="selection-inspector hidden"></div>
+
+            <div class="canvas-statusbar" id="canvas-statusbar">
+              <span id="canvas-hint">Click any two pins to connect a wire. Drag parts freely.</span>
+            </div>
+          </div>
+
+          <!-- 2D Real-World Robot Arena Sub-Stage (Clean Single Bar + Popovers!) -->
+          <div class="arena-substage" id="arena-substage">
+            <div class="arena-toolbar">
+              <div class="arena-toolbar-group">
+                <select id="arena-track-select" class="select-compact" title="Choose Test Track">
+                  <option value="oval_scurve">Track 1: S-Loop</option>
+                  <option value="championship_hairpin">Track 2: Hairpins &amp; Gap</option>
+                  <option value="obstacle_course">Track 3: Obstacle Course</option>
+                  <option value="custom_paint">Track 4: Custom Paint</option>
+                </select>
+                <button id="btn-arena-respawn" class="btn-chip" title="Place Robot Back on Start Line">↺ Reset</button>
+              </div>
+
+              <div class="arena-toolbar-group">
+                <!-- Progressive Disclosure 1: Track Painter Popover -->
+                <div class="popover-anchor">
+                  <button id="btn-toggle-painter" class="btn-chip" title="Draw Custom Lines or Add Obstacle Boxes">
+                    ✏️ Edit ▾
+                  </button>
+                  <div id="arena-painter-popover" class="popover-menu popover-horizontal hidden">
+                    <button class="btn-chip active" data-arena-tool="interact" title="Drag Robot or Boxes">Move</button>
+                    <button class="btn-chip" data-arena-tool="draw_black" title="Draw Black Line">Draw Line</button>
+                    <button class="btn-chip" data-arena-tool="erase_white" title="Erase Line">Erase</button>
+                    <button class="btn-chip" data-arena-tool="add_obstacle" title="Click Floor to Add Obstacle">+ Box</button>
+                    <button id="btn-arena-clear" class="btn-chip btn-chip-danger" title="Clear Track to Blank White">Blank Floor</button>
+                  </div>
+                </div>
+
+                <!-- Progressive Disclosure 2: Real-World Conditions Popover -->
+                <div class="popover-anchor">
+                  <button id="btn-toggle-conditions" class="btn-chip" title="Adjust Real-World Grip, Sunlight Glare, Slope &amp; Battery">
+                    🌤️ <span id="active-cond-name">Lab</span> ▾
+                  </button>
+                  <div id="arena-conditions-popover" class="popover-menu conditions-popover hidden">
+                    <div class="popover-section-label">Environment Presets</div>
+                    <div class="preset-pills-row">
+                      <button class="btn-chip active" data-env-preset="ideal">Lab</button>
+                      <button class="btn-chip" data-env-preset="sunny">Sunny</button>
+                      <button class="btn-chip" data-env-preset="harsh">Harsh Stress</button>
+                    </div>
+                    <div class="popover-divider"></div>
+                    <div class="conditions-sliders-stack">
+                      <label class="cond-item">
+                        <div class="cond-label-row"><span>Floor Grip (μ)</span><strong id="lbl-cond-friction">0.90</strong></div>
+                        <input type="range" id="rng-cond-friction" min="0.20" max="0.98" step="0.02" value="0.90" />
+                      </label>
+                      <label class="cond-item">
+                        <div class="cond-label-row"><span>Sunlight Glare &amp; Noise</span><strong id="lbl-cond-glare">3%</strong></div>
+                        <input type="range" id="rng-cond-glare" min="0" max="90" step="1" value="3" />
+                      </label>
+                      <label class="cond-item">
+                        <div class="cond-label-row"><span>Motor Speed Drift</span><strong id="lbl-cond-mismatch">0%</strong></div>
+                        <input type="range" id="rng-cond-mismatch" min="-25" max="25" step="1" value="0" />
+                      </label>
+                      <label class="cond-item">
+                        <div class="cond-label-row"><span>Floor Slope</span><strong id="lbl-cond-slope">0°</strong></div>
+                        <input type="range" id="rng-cond-slope" min="-12" max="12" step="1" value="0" />
+                      </label>
+                      <label class="cond-item">
+                        <div class="cond-label-row"><span>Battery Voltage</span><strong id="lbl-cond-bat">8.0V</strong></div>
+                        <input type="range" id="rng-cond-bat" min="6.0" max="8.4" step="0.1" value="8.0" />
+                      </label>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="arena-canvas-wrap">
+              <canvas id="arena-canvas" class="arena-canvas" width="860" height="520"></canvas>
+            </div>
+
+            <div id="arena-hud" class="arena-hud"></div>
+          </div>
+        </div>
+
+        <div id="pin-tooltip" class="pin-tooltip hidden"></div>
+      </section>
+
+      <!-- Resizable Divider -->
+      <div class="pane-resizer-v" id="pane-resizer-v" title="Drag to resize"></div>
+
+      <!-- Right Pane: Calm Code Editor + Collapsible Console -->
+      <section class="right-panel" id="right-panel">
+        <div class="editor-toolbar">
+          <div class="editor-file-tab">
+            <span id="sketch-filename">sketch_uno.ino</span>
+            <span id="compile-badge" class="compile-badge ok">Ready</span>
+          </div>
+          <div class="editor-actions">
+            <select id="snippet-picker" class="select-compact" title="Insert Code Snippet">
+              <option value="">+ Snippet...</option>
+              <option value="blink">Blink LED</option>
+              <option value="pwm">PWM Fade</option>
+              <option value="button">Pushbutton</option>
+              <option value="pot_servo">Knob → Servo</option>
+              <option value="ultrasonic">Ultrasonic Distance</option>
+              <option value="lcd">16x2 LCD</option>
+              <option value="oled">OLED Screen</option>
+              <option value="dht">DHT22 Sensor</option>
+              <option value="neopixel">NeoPixel Ring</option>
+              <option value="esp32_wifi_iot">ESP32 Wi-Fi IoT</option>
+              <option value="l298n_drive">L298N Motor Drive</option>
+              <option value="pid_line">PID Line Follower</option>
+            </select>
+            <button id="btn-trace-toggle" class="btn-chip active" title="Highlight Running Line">Trace</button>
+            <button id="btn-explain-code" class="btn-chip" title="Plain-English Code Guide">Explain</button>
+            <button id="btn-verify" class="btn-chip" title="Check C++ Syntax">Verify</button>
+          </div>
+        </div>
+
+        <div class="editor-wrapper" id="editor-wrapper">
+          <div class="line-gutter" id="line-gutter" aria-hidden="true">1</div>
+          <div class="code-stage" id="code-stage">
+            <div id="active-line-highlight" class="active-line-highlight hidden"></div>
+            <pre id="code-highlight" class="code-highlight" aria-hidden="true"><code id="code-highlight-content"></code></pre>
+            <textarea
+              id="code-textarea"
+              class="code-textarea"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              autocorrect="off"
+              aria-label="C++ Code Editor"
+            ></textarea>
+          </div>
+        </div>
+
+        <div id="code-explainer-drawer" class="code-explainer-drawer hidden"></div>
+
+        <div class="pane-resizer-h" id="pane-resizer-h" title="Drag to resize console"></div>
+
+        <!-- Clean, Collapsible Bottom Console -->
+        <div class="console-panel" id="console-panel">
+          <div class="console-tabs" role="tablist">
+            <button class="console-tab active" data-console-tab="serial">Serial</button>
+            <button class="console-tab" data-console-tab="plotter">Plotter</button>
+            <button class="console-tab" data-console-tab="iot">
+              IoT Cloud
+              <span id="iot-status-pill" class="iot-pill offline">Offline</span>
+            </button>
+            <button class="console-tab" data-console-tab="pins">Pins</button>
+            <div class="console-spacer"></div>
+            <button id="btn-clear-console" class="btn-chip" title="Clear Output">Clear</button>
+            <button id="btn-toggle-console" class="btn-chip" title="Minimize / Expand Console">▾</button>
+          </div>
+
+          <div class="console-pane active" id="console-serial">
+            <div id="diagnostics-bar" class="diagnostics-bar hidden"></div>
+            <div id="serial-output" class="serial-output" aria-live="polite"></div>
+            <form id="serial-input-form" class="serial-input-row">
+              <input type="text" id="serial-input" placeholder="Send message to Serial..." autocomplete="off" />
+              <span id="baud-indicator" class="baud-indicator">9600 baud</span>
+              <button type="submit" class="btn btn-subtle">Send</button>
+            </form>
+          </div>
+
+          <div class="console-pane" id="console-plotter">
+            <div class="plotter-toolbar">
+              <span class="plotter-legend" id="plotter-legend">Live Serial &amp; Pin Waveforms</span>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="chk-scope-pins" checked />
+                Pin Voltages
+              </label>
+            </div>
+            <canvas id="plotter-canvas" class="plotter-canvas" width="640" height="175"></canvas>
+          </div>
+
+          <div class="console-pane" id="console-iot">
+            <div id="iot-dashboard" class="iot-dashboard"></div>
+          </div>
+
+          <div class="console-pane" id="console-pins">
+            <div id="pins-table-wrap" class="pins-table-wrap"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Projects Modal -->
+    <div id="projects-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="projects-modal-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="projects-modal-title">Starter Projects &amp; Robotics Labs</h2>
+            <p class="modal-subtitle">Choose a pre-wired project to explore, or start with a blank board.</p>
+          </div>
+          <button id="btn-close-projects" class="btn btn-icon" aria-label="Close">✕</button>
+        </div>
+        <div class="modal-filter-row" id="project-filters">
+          <button class="filter-chip active" data-filter="all">All</button>
+          <button class="filter-chip" data-filter="robotics">Robotics</button>
+          <button class="filter-chip" data-filter="uno">Arduino Uno</button>
+          <button class="filter-chip" data-filter="esp32">ESP32</button>
+          <button class="filter-chip" data-filter="sandbox">Blank</button>
+        </div>
+        <div id="projects-grid" class="projects-grid"></div>
+      </div>
+    </div>
+
+    <!-- Deep Interactive Engineering Learning Centre Modal -->
+    <div id="learning-centre-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="lc-modal-title">
+      <div class="lc-modal-card">
+        <div class="lc-topbar">
+          <div class="lc-topbar-left">
+            <h2 id="lc-modal-title">🎓 CircuitForge Engineering Learning Centre</h2>
+            <span id="lc-mastery-label" class="lc-mastery-pill">0/6 Modules Mastered</span>
+          </div>
+          <button id="btn-close-lc" class="btn btn-subtle">← Back to Studio</button>
+        </div>
+        <div class="lc-body">
+          <nav id="lc-chapter-nav" class="lc-sidebar" aria-label="Learning Modules"></nav>
+          <article id="lc-article-pane" class="lc-article"></article>
+        </div>
+      </div>
+    </div>
+
+    <div id="toast-container" class="toast-container"></div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
